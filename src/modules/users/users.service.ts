@@ -6,9 +6,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
-import { PrismaService } from '@/database/prisma.service';
+import { PrismaService } from '../../database/prisma.service';
 import { CreateUserDto, UpdateUserDto, ChangePasswordDto } from './dto';
-import { User, Role } from '@prisma/client';
+import { User, UserRole } from '@prisma/client';
 
 @Injectable()
 export class UsersService {
@@ -17,18 +17,22 @@ export class UsersService {
     private configService: ConfigService,
   ) {}
 
-  async create(createUserDto: CreateUserDto): Promise<Omit<User, 'password'>> {
-    const { email, username, password, firstName, lastName, role } = createUserDto;
+  async create(
+    createUserDto: CreateUserDto,
+  ): Promise<Omit<User, 'passwordHash'>> {
+    const { email, phone, password, fullName, role } = createUserDto;
 
     // Check if user already exists
     const existingUser = await this.prisma.user.findFirst({
       where: {
-        OR: [{ email }, { username }],
+        OR: [{ email }, { phone }],
       },
     });
 
     if (existingUser) {
-      throw new ConflictException('User with this email or username already exists');
+      throw new ConflictException(
+        'User with this email or phone already exists',
+      );
     }
 
     // Hash password
@@ -41,28 +45,30 @@ export class UsersService {
     const user = await this.prisma.user.create({
       data: {
         email,
-        username,
-        password: hashedPassword,
-        firstName,
-        lastName,
-        role: role || Role.USER,
+        phone: phone || 'temp-phone', // Required field
+        passwordHash: hashedPassword,
+        fullName,
+        role: role || UserRole.customer,
       },
     });
 
-    const { password: _, ...userWithoutPassword } = user;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { passwordHash, ...userWithoutPassword } = user;
     return userWithoutPassword;
   }
 
-  async findAll(): Promise<Omit<User, 'password'>[]> {
+  async findAll(): Promise<Omit<User, 'passwordHash'>[]> {
     const users = await this.prisma.user.findMany({
       select: {
         id: true,
         email: true,
-        username: true,
-        firstName: true,
-        lastName: true,
+        phone: true,
+        fullName: true,
         role: true,
-        isActive: true,
+        isVerified: true,
+        gender: true,
+        dob: true,
+        avatarUrl: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -71,17 +77,19 @@ export class UsersService {
     return users;
   }
 
-  async findOne(id: string): Promise<Omit<User, 'password'>> {
+  async findOne(id: string): Promise<Omit<User, 'passwordHash'>> {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: {
         id: true,
         email: true,
-        username: true,
-        firstName: true,
-        lastName: true,
+        phone: true,
+        fullName: true,
         role: true,
-        isActive: true,
+        isVerified: true,
+        gender: true,
+        dob: true,
+        avatarUrl: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -94,8 +102,11 @@ export class UsersService {
     return user;
   }
 
-  async update(id: string, updateUserDto: UpdateUserDto): Promise<Omit<User, 'password'>> {
-    const { email, username, ...updateData } = updateUserDto;
+  async update(
+    id: string,
+    updateUserDto: UpdateUserDto,
+  ): Promise<Omit<User, 'passwordHash'>> {
+    const { email, phone, ...updateData } = updateUserDto;
 
     // Check if user exists
     const existingUser = await this.prisma.user.findUnique({
@@ -106,8 +117,8 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
-    // Check for conflicts if email or username is being updated
-    if (email || username) {
+    // Check for conflicts if email or phone is being updated
+    if (email || phone) {
       const conflictUser = await this.prisma.user.findFirst({
         where: {
           AND: [
@@ -115,7 +126,7 @@ export class UsersService {
             {
               OR: [
                 ...(email ? [{ email }] : []),
-                ...(username ? [{ username }] : []),
+                ...(phone ? [{ phone }] : []),
               ],
             },
           ],
@@ -123,7 +134,9 @@ export class UsersService {
       });
 
       if (conflictUser) {
-        throw new ConflictException('User with this email or username already exists');
+        throw new ConflictException(
+          'User with this email or phone already exists',
+        );
       }
     }
 
@@ -131,17 +144,19 @@ export class UsersService {
       where: { id },
       data: {
         ...(email && { email }),
-        ...(username && { username }),
+        ...(phone && { phone }),
         ...updateData,
       },
       select: {
         id: true,
         email: true,
-        username: true,
-        firstName: true,
-        lastName: true,
+        phone: true,
+        fullName: true,
         role: true,
-        isActive: true,
+        isVerified: true,
+        gender: true,
+        dob: true,
+        avatarUrl: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -179,7 +194,10 @@ export class UsersService {
     }
 
     // Verify current password
-    const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password);
+    const isCurrentPasswordValid = await bcrypt.compare(
+      currentPassword,
+      user.passwordHash,
+    );
     if (!isCurrentPasswordValid) {
       throw new BadRequestException('Current password is incorrect');
     }
@@ -193,13 +211,16 @@ export class UsersService {
     // Update password
     await this.prisma.user.update({
       where: { id },
-      data: { password: hashedNewPassword },
+      data: { passwordHash: hashedNewPassword },
     });
 
     return { message: 'Password changed successfully' };
   }
 
-  async updateRole(id: string, role: Role): Promise<Omit<User, 'password'>> {
+  async updateRole(
+    id: string,
+    role: UserRole,
+  ): Promise<Omit<User, 'passwordHash'>> {
     const user = await this.prisma.user.findUnique({
       where: { id },
     });
@@ -214,11 +235,13 @@ export class UsersService {
       select: {
         id: true,
         email: true,
-        username: true,
-        firstName: true,
-        lastName: true,
+        phone: true,
+        fullName: true,
         role: true,
-        isActive: true,
+        isVerified: true,
+        gender: true,
+        dob: true,
+        avatarUrl: true,
         createdAt: true,
         updatedAt: true,
       },

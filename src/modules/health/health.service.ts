@@ -15,7 +15,7 @@ export class HealthService {
 
   async detailedCheck() {
     const startTime = Date.now();
-    
+
     try {
       // Test database connection
       await this.prisma.$queryRaw`SELECT 1`;

@@ -1,5 +1,7 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// --------------------------------------------------------
+// prisma/schema.prisma
+// DB: PostgreSQL
+// --------------------------------------------------------
 
 generator client {
   provider = "prisma-client-js"
@@ -10,40 +12,425 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum Role {
-  USER
-  ADMIN
-  MODERATOR
+// --------------------------------------------------------
+// Enums
+// --------------------------------------------------------
+
+enum UserRole {
+  customer
+  provider
+  admin
 }
 
+enum Gender {
+  male
+  female
+  other
+}
+
+enum DocumentStatus {
+  pending
+  verified
+  rejected
+}
+
+enum ProviderStatus {
+  active
+  paused
+  suspended
+}
+
+enum ExperienceLevel {
+  junior
+  mid
+  senior
+  expert
+}
+
+enum PricingType {
+  visiting
+  hourly
+  fixed
+}
+
+enum BookingStatus {
+  pending
+  accepted
+  rejected
+  in_progress
+  completed
+  cancelled
+  disputed
+}
+
+enum CommissionStatus {
+  pending
+  paid
+  overdue
+}
+
+enum DisputeStatus {
+  open
+  in_review
+  resolved
+  rejected
+}
+
+enum NotificationChannel {
+  push
+  sms
+  email
+  inapp
+}
+
+// --------------------------------------------------------
+// Core Users & Identity
+// --------------------------------------------------------
+
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  username  String   @unique
-  password  String
-  firstName String?
-  lastName  String?
-  role      Role     @default(USER)
+  id           String    @id @default(uuid())
+  role         UserRole
+  phone        String    @unique
+  email        String?   @unique
+  passwordHash String? // nullable if OTP-only
+  fullName     String
+  gender       Gender?
+  dob          DateTime?
+  avatarUrl    String?
+  isVerified   Boolean   @default(false)
+
+  // Relations
+  addresses     Address[]
+  documents     Document[]     @relation("UserDocuments")
+  notifications Notification[]
+  professional  Professional?
+  verifiedDocs  Document[]     @relation("AdminVerifiedDocs")
+
+  // Reviews (as reviewer or reviewee)
+  reviewsWritten  Review[] @relation("ReviewsByReviewer")
+  reviewsReceived Review[] @relation("ReviewsByReviewee")
+
+  // Status history changes they made
+  statusChanges BookingStatusHistory[] @relation("StatusChangedBy")
+
+  // Disputes raised
+  disputesRaised Dispute[] @relation("DisputesByUser")
+
+  // Bookings as customer (through Booking.customerId)
+  bookingsAsCustomer Booking[] @relation("CustomerBookings")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@index([isVerified])
+}
+
+model Address {
+  id           String   @id @default(uuid())
+  userId       String
+  label        String
+  addressLine1 String
+  addressLine2 String?
+  area         String
+  city         String
+  district     String
+  postalCode   String
+  lat          Decimal  @db.Decimal(9, 6)
+  lng          Decimal  @db.Decimal(9, 6)
+  geohash      String?
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings Booking[] // used as service location in bookings
+
+  @@index([userId])
+  @@index([city])
+  @@index([lat, lng])
+  @@index([geohash])
+}
+
+model Document {
+  id                String         @id @default(uuid())
+  userId            String
+  docType           String
+  docNumber         String?
+  fileUrl           String
+  status            DocumentStatus @default(pending)
+  verifiedByAdminId String?
+  verifiedAt        DateTime?
+  reason            String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  user            User  @relation("UserDocuments", fields: [userId], references: [id], onDelete: Cascade)
+  verifiedByAdmin User? @relation("AdminVerifiedDocs", fields: [verifiedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+}
+
+// --------------------------------------------------------
+// Providers (Professionals), Skills, Availability, Pricing
+// --------------------------------------------------------
+
+model Professional {
+  id              String         @id @default(uuid())
+  userId          String         @unique
+  bio             String?
+  experienceYears Int            @default(0)
+  status          ProviderStatus @default(active)
+  avgRating       Decimal        @default(0.00) @db.Decimal(3, 2)
+  totalReviews    Int            @default(0)
+  tasksCompleted  Int            @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user         User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  availability ProfessionalAvailability[]
+  skills       ProfessionalSkill[]
+  pricing      ServicePricing[]
+  bookings     Booking[]                  @relation("ProviderBookings")
+  commissions  CommissionSettlement[]
+
+  @@index([status])
+  @@index([avgRating])
+}
+
+model ProfessionalAvailability {
+  id             String    @id @default(uuid())
+  professionalId String
+  dayOfWeek      Int // 0=Sun … 6=Sat
+  startTime      DateTime  @db.Time
+  endTime        DateTime  @db.Time
+  isRecurring    Boolean   @default(true)
+  effectiveFrom  DateTime?
+  effectiveTo    DateTime?
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@index([professionalId])
+}
+
+model ProfessionalSkill {
+  professionalId  String
+  serviceId       String
+  experienceLevel ExperienceLevel
+  isVerified      Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  service      Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([professionalId, serviceId])
+  @@index([serviceId, professionalId])
+}
+
+model ServicePricing {
+  id             String      @id @default(uuid())
+  professionalId String
+  serviceId      String
+  pricingType    PricingType // visiting/hourly/fixed
+  basePrice      Decimal     @db.Decimal(12, 2)
+  unit           String? // hour, job, visit
+  isActive       Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  service      Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalId, serviceId, pricingType])
+  @@index([professionalId])
+  @@index([serviceId])
+  @@index([isActive])
+}
+
+// --------------------------------------------------------
+// Service Catalog & Localization
+// --------------------------------------------------------
+
+model ServiceCategory {
+  id        String   @id @default(uuid())
+  parentId  String?
+  slug      String   @unique
+  icon      String?
+  sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // Relations
-  refreshTokens RefreshToken[]
+  parent   ServiceCategory?             @relation("CategoryChildren", fields: [parentId], references: [id], onDelete: SetNull)
+  children ServiceCategory[]            @relation("CategoryChildren")
+  services Service[]
+  i18n     ServiceCategoryTranslation[]
 
-  @@map("users")
+  @@index([parentId])
+  @@index([isActive])
 }
 
-model RefreshToken {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  userId    String
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model ServiceCategoryTranslation {
+  categoryId  String
+  locale      String // 'en', 'bn', etc.
+  name        String
+  description String?
 
-  // Relations
+  category ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, locale])
+}
+
+model Service {
+  id         String   @id @default(uuid())
+  categoryId String
+  slug       String   @unique
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  category ServiceCategory      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  i18n     ServiceTranslation[]
+  skills   ProfessionalSkill[]
+  pricings ServicePricing[]
+  bookings Booking[]
+
+  @@index([categoryId])
+  @@index([isActive])
+}
+
+model ServiceTranslation {
+  serviceId   String
+  locale      String
+  name        String
+  description String?
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([serviceId, locale])
+}
+
+// --------------------------------------------------------
+// Bookings, History, Commission (Visiting Fee Only)
+// --------------------------------------------------------
+
+model Booking {
+  id             String        @id @default(uuid())
+  customerId     String
+  professionalId String
+  serviceId      String
+  addressId      String
+  scheduledAt    DateTime
+  priceQuote     Decimal       @db.Decimal(12, 2) // the visiting fee shown at booking
+  status         BookingStatus @default(pending)
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  customer     User         @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Restrict)
+  professional Professional @relation("ProviderBookings", fields: [professionalId], references: [id], onDelete: Restrict)
+  service      Service      @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  address      Address      @relation(fields: [addressId], references: [id], onDelete: Restrict)
+
+  history    BookingStatusHistory[]
+  commission CommissionSettlement?
+  review     Review?
+  disputes   Dispute[]
+
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([customerId, createdAt])
+  @@index([professionalId])
+  @@index([serviceId])
+}
+
+model BookingStatusHistory {
+  id              String         @id @default(uuid())
+  bookingId       String
+  fromStatus      BookingStatus?
+  toStatus        BookingStatus
+  changedByUserId String?
+  reason          String?
+  createdAt       DateTime       @default(now())
+
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  changedBy User?   @relation("StatusChangedBy", fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([bookingId])
+  @@index([toStatus])
+}
+
+model CommissionSettlement {
+  id               String           @id @default(uuid())
+  bookingId        String           @unique
+  professionalId   String
+  visitingFee      Decimal          @db.Decimal(12, 2)
+  commissionRate   Decimal          @db.Decimal(5, 2)
+  commissionAmount Decimal          @db.Decimal(12, 2)
+  status           CommissionStatus @default(pending)
+  paidAt           DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  booking      Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+
+  @@index([professionalId])
+  @@index([status])
+}
+
+// --------------------------------------------------------
+// Reviews, Disputes, Notifications
+// --------------------------------------------------------
+
+model Review {
+  id         String   @id @default(uuid())
+  bookingId  String   @unique
+  reviewerId String
+  revieweeId String // typically provider.userId BUT kept generic (User)
+  rating     Int
+  comment    String?
+  isVisible  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reviewer User    @relation("ReviewsByReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  reviewee User    @relation("ReviewsByReviewee", fields: [revieweeId], references: [id], onDelete: Restrict)
+
+  @@index([revieweeId, createdAt])
+}
+
+model Dispute {
+  id             String        @id @default(uuid())
+  bookingId      String
+  raisedByUserId String
+  status         DisputeStatus @default(open)
+  reason         String
+  resolutionNote String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  booking      Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  raisedByUser User    @relation("DisputesByUser", fields: [raisedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, raisedByUserId])
+  @@index([status])
+}
+
+model Notification {
+  id        String              @id @default(uuid())
+  userId    String
+  type      String
+  channel   NotificationChannel
+  payload   Json
+  sentAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@map("refresh_tokens")
+  @@index([userId])
+  @@index([channel, sentAt])
 }

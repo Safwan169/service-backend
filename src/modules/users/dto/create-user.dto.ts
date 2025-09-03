@@ -1,34 +1,33 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsString, MinLength, IsOptional, IsEnum } from 'class-validator';
-import { Role } from '@prisma/client';
+import {
+  IsEmail,
+  IsString,
+  MinLength,
+  IsOptional,
+  IsEnum,
+} from 'class-validator';
+import { UserRole } from '@prisma/client';
 
 export class CreateUserDto {
   @ApiProperty({ example: 'user@example.com' })
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'johndoe' })
+  @ApiProperty({ example: '+1234567890' })
   @IsString()
-  @MinLength(3)
-  username: string;
+  phone: string;
 
   @ApiProperty({ example: 'password123', minLength: 6 })
   @IsString()
   @MinLength(6)
   password: string;
 
-  @ApiProperty({ example: 'John', required: false })
-  @IsOptional()
+  @ApiProperty({ example: 'John Doe' })
   @IsString()
-  firstName?: string;
+  fullName: string;
 
-  @ApiProperty({ example: 'Doe', required: false })
+  @ApiProperty({ example: 'customer', enum: UserRole, required: false })
   @IsOptional()
-  @IsString()
-  lastName?: string;
-
-  @ApiProperty({ example: 'USER', enum: Role, required: false })
-  @IsOptional()
-  @IsEnum(Role)
-  role?: Role;
+  @IsEnum(UserRole)
+  role?: UserRole;
 }

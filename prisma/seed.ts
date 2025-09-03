@@ -1,4 +1,4 @@
-import { PrismaClient, Role } from '@prisma/client';
+import { PrismaClient, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
@@ -13,11 +13,10 @@ async function main() {
     update: {},
     create: {
       email: 'admin@example.com',
-      username: 'admin',
-      password: adminPassword,
-      firstName: 'Admin',
-      lastName: 'User',
-      role: Role.ADMIN,
+      phone: '+1234567890',
+      passwordHash: adminPassword,
+      fullName: 'Admin User',
+      role: UserRole.admin,
     },
   });
 
@@ -28,11 +27,10 @@ async function main() {
     update: {},
     create: {
       email: 'user@example.com',
-      username: 'user',
-      password: userPassword,
-      firstName: 'Regular',
-      lastName: 'User',
-      role: Role.USER,
+      phone: '+1234567891',
+      passwordHash: userPassword,
+      fullName: 'Regular User',
+      role: UserRole.customer,
     },
   });
 

@@ -1,174 +1,401 @@
 import {
   Injectable,
+  Logger,
   UnauthorizedException,
-  ConflictException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import * as bcrypt from 'bcrypt';
-import { PrismaService } from '@/database/prisma.service';
-import { LoginDto, RegisterDto } from './dto';
-import { JwtPayload, AuthResponse, RefreshTokenPayload } from '@/interfaces';
-import { User } from '@prisma/client';
+import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../../database/prisma.service';
+import { PasswordHasherService } from './hashing/password-hasher.service';
+import { OtpService } from './otp/otp.service';
+import { MailService } from './email/mail.service';
+import { normalizeEmail } from './utils/email.utils';
+import { JwtPayload, JwtRefreshPayload, TokenPair } from './utils/jwt.types';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
+    private passwordHasher: PasswordHasherService,
+    private otpService: OtpService,
+    private mailService: MailService,
     private jwtService: JwtService,
     private configService: ConfigService,
   ) {}
 
-  async validateUser(email: string, password: string): Promise<Omit<User, 'password'> | null> {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
-    });
-
-    if (user && (await bcrypt.compare(password, user.password))) {
-      const { password: _, ...result } = user;
-      return result;
-    }
-    return null;
-  }
-
-  async register(registerDto: RegisterDto): Promise<AuthResponse> {
-    const { email, username, password, firstName, lastName } = registerDto;
+  async register(
+    email: string,
+    phone: string,
+    fullName: string,
+    password?: string,
+  ) {
+    const normalizedEmail = normalizeEmail(email);
 
     // Check if user already exists
     const existingUser = await this.prisma.user.findFirst({
       where: {
-        OR: [{ email }, { username }],
+        OR: [{ email: normalizedEmail }, { phone }],
       },
     });
 
     if (existingUser) {
-      throw new ConflictException('User with this email or username already exists');
+      throw new ConflictException(
+        'User with this email or phone already exists',
+      );
     }
 
-    // Hash password
-    const hashedPassword = await bcrypt.hash(
-      password,
-      this.configService.get('security.bcryptRounds'),
+    // Create user
+    const userData: any = {
+      email: normalizedEmail,
+      phone,
+      fullName,
+      role: 'customer',
+      isVerified: false,
+    };
+
+    if (password) {
+      userData.passwordHash = await this.passwordHasher.hashPassword(password);
+    }
+
+    const user = await this.prisma.user.create({
+      data: userData,
+    });
+
+    // Generate and send OTP
+    this.logger.log('🔄 Generating OTP for registration...');
+    const otpResult = await this.otpService.generate(normalizedEmail, user.id);
+    this.logger.log(
+      `🔐 Generated OTP: ${otpResult.code} (TTL: ${otpResult.ttlSec}s)`,
     );
 
-    // Create user
-    const user = await this.prisma.user.create({
-      data: {
-        email,
-        username,
-        password: hashedPassword,
-        firstName,
-        lastName,
+    const hashedOtp = await this.passwordHasher.hashOtp(otpResult.code);
+    this.logger.log('🔒 OTP hashed and ready to store');
+
+    await this.otpService.storeOtp(
+      normalizedEmail,
+      'otp_register',
+      hashedOtp,
+      otpResult.ttlSec,
+      otpResult.expiresAt,
+      user.id,
+    );
+    this.logger.log('💾 OTP stored in database');
+
+    this.logger.log('📧 Sending OTP email...');
+    await this.mailService.sendOtpEmail(
+      normalizedEmail,
+      otpResult.code,
+      Math.floor(otpResult.ttlSec / 60),
+    );
+    this.logger.log('✅ OTP email sent successfully');
+
+    this.logger.log(`User registered: ${user.id} - ${normalizedEmail}`);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        fullName: user.fullName,
+        role: user.role,
+        isVerified: user.isVerified,
+      },
+      message: 'OTP sent to email',
+    };
+  }
+
+  async verifyOtp(email: string, otp: string) {
+    const normalizedEmail = normalizeEmail(email);
+
+    // Verify OTP
+    const isValid = await this.otpService.verifyOtp(
+      normalizedEmail,
+      'otp_register',
+      otp,
+    );
+
+    if (!isValid) {
+      throw new UnauthorizedException('Invalid or expired OTP');
+    }
+
+    // Update user verification status
+    const user = await this.prisma.user.update({
+      where: { email: normalizedEmail },
+      data: { isVerified: true },
+    });
+
+    // Generate tokens
+    const tokens = await this.generateTokens(user);
+
+    this.logger.log(`User verified: ${user.id} - ${normalizedEmail}`);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        fullName: user.fullName,
+        role: user.role,
+        isVerified: user.isVerified,
+      },
+      token: tokens,
+    };
+  }
+
+  async loginWithPassword(identifier: string, password: string) {
+    const normalizedIdentifier = normalizeEmail(identifier);
+
+    // Find user by email or phone
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: [{ email: normalizedIdentifier }, { phone: identifier }],
       },
     });
 
-    const { password: _, ...userWithoutPassword } = user;
-
-    // Generate tokens
-    const tokens = await this.generateTokens(user);
-
-    return {
-      user: userWithoutPassword,
-      ...tokens,
-    };
-  }
-
-  async login(loginDto: LoginDto): Promise<AuthResponse> {
-    const { email, password } = loginDto;
-
-    const user = await this.validateUser(email, password);
-    if (!user) {
+    if (!user || !user.passwordHash) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    // Generate tokens
+    const isValidPassword = await this.passwordHasher.verifyPassword(
+      password,
+      user.passwordHash,
+    );
+
+    if (!isValidPassword) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
     const tokens = await this.generateTokens(user);
 
+    this.logger.log(`User logged in with password: ${user.id} - ${user.email}`);
+
     return {
-      user,
-      ...tokens,
+      user: {
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        fullName: user.fullName,
+        role: user.role,
+        isVerified: user.isVerified,
+      },
+      token: tokens,
     };
   }
 
-  async refreshToken(refreshToken: string): Promise<{ accessToken: string }> {
+  async requestLoginOtp(email: string) {
+    const normalizedEmail = normalizeEmail(email);
+
+    // Check if user exists
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+
+    if (!user) {
+      throw new BadRequestException('User not found');
+    }
+
+    // Check rate limit
+    await this.otpService.checkRateLimit(normalizedEmail);
+
+    // Generate and send OTP
+    const otpResult = await this.otpService.generate(normalizedEmail, user.id);
+    const hashedOtp = await this.passwordHasher.hashOtp(otpResult.code);
+
+    await this.otpService.storeOtp(
+      normalizedEmail,
+      'otp_login',
+      hashedOtp,
+      otpResult.ttlSec,
+      otpResult.expiresAt,
+      user.id,
+    );
+
+    await this.mailService.sendOtpEmail(
+      normalizedEmail,
+      otpResult.code,
+      Math.floor(otpResult.ttlSec / 60),
+    );
+
+    this.logger.log(`Login OTP sent to: ${normalizedEmail}`);
+
+    return { message: 'OTP sent' };
+  }
+
+  async verifyLoginOtp(email: string, otp: string) {
+    const normalizedEmail = normalizeEmail(email);
+
+    // Verify OTP
+    const isValid = await this.otpService.verifyOtp(
+      normalizedEmail,
+      'otp_login',
+      otp,
+    );
+
+    if (!isValid) {
+      throw new UnauthorizedException('Invalid or expired OTP');
+    }
+
+    // Get user
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+
+    if (!user) {
+      throw new BadRequestException('User not found');
+    }
+
+    const tokens = await this.generateTokens(user);
+
+    this.logger.log(`User logged in with OTP: ${user.id} - ${normalizedEmail}`);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        fullName: user.fullName,
+        role: user.role,
+        isVerified: user.isVerified,
+      },
+      token: tokens,
+    };
+  }
+
+  async refreshToken(refreshToken: string) {
     try {
       const payload = this.jwtService.verify(refreshToken, {
-        secret: this.configService.get('jwt.refreshSecret'),
-      }) as RefreshTokenPayload;
+        secret: this.configService.get<string>('jwt.refreshSecret'),
+      }) as JwtRefreshPayload;
 
-      // Verify refresh token exists in database
-      const tokenRecord = await this.prisma.refreshToken.findUnique({
-        where: { token: refreshToken },
-        include: { user: true },
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
       });
 
-      if (!tokenRecord || tokenRecord.expiresAt < new Date()) {
-        throw new UnauthorizedException('Invalid or expired refresh token');
+      if (!user) {
+        throw new UnauthorizedException('User not found');
       }
 
-      // Generate new access token
-      const accessToken = this.jwtService.sign(
-        {
-          sub: tokenRecord.user.id,
-          email: tokenRecord.user.email,
-          role: tokenRecord.user.role,
-        },
-        {
-          secret: this.configService.get('jwt.secret'),
-          expiresIn: this.configService.get('jwt.expiresIn'),
-        },
-      );
+      const tokens = await this.generateTokens(user);
 
-      return { accessToken };
+      this.logger.log(`Token refreshed for user: ${user.id}`);
+
+      return {
+        token: tokens,
+      };
     } catch (error) {
       throw new UnauthorizedException('Invalid refresh token');
     }
   }
 
-  async logout(refreshToken: string): Promise<void> {
-    await this.prisma.refreshToken.deleteMany({
-      where: { token: refreshToken },
+  async requestPasswordReset(email: string) {
+    const normalizedEmail = normalizeEmail(email);
+
+    // Check if user exists
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
     });
+
+    if (!user) {
+      // Don't reveal if user exists or not
+      return {
+        message: 'If the email exists, a password reset code has been sent',
+      };
+    }
+
+    // Check rate limit
+    await this.otpService.checkRateLimit(normalizedEmail);
+
+    // Generate and send OTP
+    const otpResult = await this.otpService.generate(normalizedEmail, user.id);
+    const hashedOtp = await this.passwordHasher.hashOtp(otpResult.code);
+
+    await this.otpService.storeOtp(
+      normalizedEmail,
+      'otp_password_reset',
+      hashedOtp,
+      otpResult.ttlSec,
+      otpResult.expiresAt,
+      user.id,
+    );
+
+    await this.mailService.sendPasswordResetEmail(
+      normalizedEmail,
+      otpResult.code,
+      Math.floor(otpResult.ttlSec / 60),
+    );
+
+    this.logger.log(`Password reset OTP sent to: ${normalizedEmail}`);
+
+    return {
+      message: 'If the email exists, a password reset code has been sent',
+    };
   }
 
-  private async generateTokens(user: Omit<User, 'password'>): Promise<{
-    accessToken: string;
-    refreshToken: string;
-  }> {
+  async confirmPasswordReset(email: string, otp: string, newPassword: string) {
+    const normalizedEmail = normalizeEmail(email);
+
+    // Verify OTP
+    const isValid = await this.otpService.verifyOtp(
+      normalizedEmail,
+      'otp_password_reset',
+      otp,
+    );
+
+    if (!isValid) {
+      throw new UnauthorizedException('Invalid or expired OTP');
+    }
+
+    // Update password
+    const hashedPassword = await this.passwordHasher.hashPassword(newPassword);
+
+    await this.prisma.user.update({
+      where: { email: normalizedEmail },
+      data: { passwordHash: hashedPassword },
+    });
+
+    this.logger.log(`Password reset completed for: ${normalizedEmail}`);
+
+    return { message: 'Password reset successfully' };
+  }
+
+  async logout() {
+    // Stateless logout - just return success message
+    // Client should delete tokens
+    return { message: 'Logged out' };
+  }
+
+  private async generateTokens(user: any): Promise<TokenPair> {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
       role: user.role,
+      isVerified: user.isVerified,
     };
 
-    const accessToken = this.jwtService.sign(payload, {
-      secret: this.configService.get('jwt.secret'),
-      expiresIn: this.configService.get('jwt.expiresIn'),
-    });
-
-    const refreshTokenPayload: RefreshTokenPayload = {
+    const refreshPayload: JwtRefreshPayload = {
       sub: user.id,
-      tokenId: '', // Will be set after creating the token record
+      jti: randomUUID(),
     };
 
-    const refreshToken = this.jwtService.sign(refreshTokenPayload, {
-      secret: this.configService.get('jwt.refreshSecret'),
-      expiresIn: this.configService.get('jwt.refreshExpiresIn'),
-    });
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwtService.signAsync(payload, {
+        secret: this.configService.get<string>('jwt.accessSecret'),
+        expiresIn: this.configService.get<string>('jwt.accessExpires'),
+      }),
+      this.jwtService.signAsync(refreshPayload, {
+        secret: this.configService.get<string>('jwt.refreshSecret'),
+        expiresIn: this.configService.get<string>('jwt.refreshExpires'),
+      }),
+    ]);
 
-    // Store refresh token in database
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
-
-    await this.prisma.refreshToken.create({
-      data: {
-        token: refreshToken,
-        userId: user.id,
-        expiresAt,
-      },
-    });
-
-    return { accessToken, refreshToken };
+    return {
+      accessToken,
+      refreshToken,
+    };
   }
 }

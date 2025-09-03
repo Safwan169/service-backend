@@ -1,0 +1,674 @@
+{
+  "info": {
+    "name": "Profile Module API",
+    "description": "Complete Profile Module API collection for NestJS service provider backend",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{jwt_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "jwt_token",
+      "value": "your_jwt_token_here",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Me",
+      "item": [
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me",
+              "host": ["{{base_url}}"],
+              "path": ["me"]
+            }
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"gender\": \"male\",\n  \"dob\": \"1990-01-01\",\n  \"avatarUrl\": \"https://example.com/avatar.jpg\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/me",
+              "host": ["{{base_url}}"],
+              "path": ["me"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Addresses",
+      "item": [
+        {
+          "name": "Get Addresses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/addresses",
+              "host": ["{{base_url}}"],
+              "path": ["me", "addresses"]
+            }
+          }
+        },
+        {
+          "name": "Create Address",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Home\",\n  \"addressLine1\": \"123 Main Street\",\n  \"addressLine2\": \"Apt 4B\",\n  \"area\": \"Dhanmondi\",\n  \"city\": \"Dhaka\",\n  \"district\": \"Dhaka\",\n  \"postalCode\": \"1205\",\n  \"lat\": 23.750000,\n  \"lng\": 90.400000,\n  \"isDefault\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/me/addresses",
+              "host": ["{{base_url}}"],
+              "path": ["me", "addresses"]
+            }
+          }
+        },
+        {
+          "name": "Update Address",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Home Updated\",\n  \"addressLine1\": \"456 Updated Street\",\n  \"isDefault\": false\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/me/addresses/:addressId",
+              "host": ["{{base_url}}"],
+              "path": ["me", "addresses", ":addressId"],
+              "variable": [
+                {
+                  "key": "addressId",
+                  "value": "address-uuid-here"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Address",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/addresses/:addressId",
+              "host": ["{{base_url}}"],
+              "path": ["me", "addresses", ":addressId"],
+              "variable": [
+                {
+                  "key": "addressId",
+                  "value": "address-uuid-here"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Professional",
+      "item": [
+        {
+          "name": "Get Professional Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/pro",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro"]
+            }
+          }
+        },
+        {
+          "name": "Upsert Professional Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bio\": \"Experienced electrician with 10+ years in residential and commercial work.\",\n  \"experienceYears\": 10,\n  \"status\": \"active\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/me/pro",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Documents",
+      "item": [
+        {
+          "name": "Get My Documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/pro/documents",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "documents"]
+            }
+          }
+        },
+        {
+          "name": "Upload Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"docType\": \"nid\",\n  \"docNumber\": \"1234567890123\",\n  \"fileUrl\": \"https://example.com/documents/nid_123456789.jpg\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/me/pro/documents",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "documents"]
+            }
+          }
+        },
+        {
+          "name": "Delete My Document",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/pro/documents/:documentId",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "documents", ":documentId"],
+              "variable": [
+                {
+                  "key": "documentId",
+                  "value": "1ebb8076-e41e-433c-a050-fbc9de0f7833"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Skills",
+      "item": [
+        {
+          "name": "Get Skills",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/pro/skills",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "skills"]
+            }
+          }
+        },
+        {
+          "name": "Upsert Skills",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"addOrUpdate\": [\n    {\n      \"serviceId\": \"service-uuid-123\",\n      \"experienceLevel\": \"senior\"\n    },\n    {\n      \"serviceId\": \"service-uuid-456\",\n      \"experienceLevel\": \"expert\"\n    }\n  ],\n  \"remove\": [\"service-uuid-789\"]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/me/pro/skills",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "skills"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Availability",
+      "item": [
+        {
+          "name": "Get Availability",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/pro/availability",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "availability"]
+            }
+          }
+        },
+        {
+          "name": "Set Availability",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slots\": [\n    {\n      \"dayOfWeek\": 1,\n      \"startTime\": \"09:00:00\",\n      \"endTime\": \"17:00:00\",\n      \"isRecurring\": true\n    },\n    {\n      \"dayOfWeek\": 2,\n      \"startTime\": \"09:00:00\",\n      \"endTime\": \"17:00:00\",\n      \"isRecurring\": true\n    },\n    {\n      \"dayOfWeek\": 3,\n      \"startTime\": \"09:00:00\",\n      \"endTime\": \"17:00:00\",\n      \"isRecurring\": true\n    }\n  ],\n  \"replaceAll\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/me/pro/availability",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "availability"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pricing",
+      "item": [
+        {
+          "name": "Get Pricing",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/pro/pricing",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "pricing"]
+            }
+          }
+        },
+        {
+          "name": "Upsert Pricing",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"serviceId\": \"service-uuid-123\",\n      \"pricingType\": \"hourly\",\n      \"basePrice\": 150.00,\n      \"unit\": \"hour\",\n      \"isActive\": true\n    },\n    {\n      \"serviceId\": \"service-uuid-123\",\n      \"pricingType\": \"visiting\",\n      \"basePrice\": 500.00,\n      \"unit\": \"visit\",\n      \"isActive\": true\n    }\n  ],\n  \"remove\": [\n    {\n      \"serviceId\": \"service-uuid-456\",\n      \"pricingType\": \"fixed\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/me/pro/pricing",
+              "host": ["{{base_url}}"],
+              "path": ["me", "pro", "pricing"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Get Documents for Review",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/documents?status=pending",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "documents"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Review Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"verified\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/documents/:documentId/review",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "documents", ":documentId", "review"],
+              "variable": [
+                {
+                  "key": "documentId",
+                  "value": "1ebb8076-e41e-433c-a050-fbc9de0f7833"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reject Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"rejected\",\n  \"reason\": \"Document image is unclear and unreadable\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/documents/:documentId/review",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "documents", ":documentId", "review"],
+              "variable": [
+                {
+                  "key": "documentId",
+                  "value": "1ebb8076-e41e-433c-a050-fbc9de0f7833"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List All Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": ["{{base_url}}"],
+              "path": ["users"]
+            }
+          }
+        },
+        {
+          "name": "Change User Role to Provider",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"provider\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/users/:userId/role",
+              "host": ["{{base_url}}"],
+              "path": ["users", ":userId", "role"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "f0a0e6c9-2c16-4bdc-9b6a-9d7cdc122afc"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Change User Role to Customer",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"customer\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/users/:userId/role",
+              "host": ["{{base_url}}"],
+              "path": ["users", ":userId", "role"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "f0a0e6c9-2c16-4bdc-9b6a-9d7cdc122afc"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Change User Role to Admin",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/users/:userId/role",
+              "host": ["{{base_url}}"],
+              "path": ["users", ":userId", "role"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "f0a0e6c9-2c16-4bdc-9b6a-9d7cdc122afc"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
